@@ -30,10 +30,10 @@ if ($filtreType !== '') {
     $params[] = $filtreType;
 }
 if ($recherche !== '') {
-    $sql .= " AND (u.prenom || ' ' || u.nom || ' ' || u.fonction || ' ' || u.societe || ' ' || u.competences || ' ' || COALESCE(u.email, '')) LIKE ?";
+    $sql .= ' AND ' . sql_concat('u.prenom', 'u.nom', 'u.fonction', 'u.societe', 'u.competences', "COALESCE(u.email, '')") . ' LIKE ?';
     $params[] = '%' . $recherche . '%';
 }
-$st = db()->prepare($sql . ' ORDER BY u.nom COLLATE NOCASE, u.prenom COLLATE NOCASE');
+$st = db()->prepare($sql . ' ORDER BY u.nom' . sql_nocase() . ', u.prenom' . sql_nocase());
 $st->execute($params);
 $personnes = $st->fetchAll();
 

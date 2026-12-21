@@ -203,10 +203,10 @@ if ($filtreType !== '') {
     $params[] = $filtreType;
 }
 if ($recherche !== '') {
-    $sql .= " AND (r.nom || ' ' || r.fournisseur || ' ' || r.reference || ' ' || r.numero_serie || ' ' || COALESCE(c.nom, '')) LIKE ?";
+    $sql .= ' AND ' . sql_concat('r.nom', 'r.fournisseur', 'r.reference', 'r.numero_serie', "COALESCE(c.nom, '')") . ' LIKE ?';
     $params[] = '%' . $recherche . '%';
 }
-$st = db()->prepare($sql . ' ORDER BY r.actif DESC, r.type, r.nom COLLATE NOCASE');
+$st = db()->prepare($sql . ' ORDER BY r.actif DESC, r.type, r.nom' . sql_nocase());
 $st->execute($params);
 $ressources = $st->fetchAll();
 

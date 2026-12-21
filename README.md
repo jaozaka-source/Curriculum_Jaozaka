@@ -75,7 +75,22 @@ intranet/assets/                  Styles de l'intranet
 Rôles : Administrateur (tout), Direction / PMO (lecture de tout), Chef de projet (ses programmes et projets),
 Contributeur et Lecteur (projets auxquels ils sont affectés).
 
-- PHP 8.1 ou plus + SQLite (inclus chez Hostinger) : rien à configurer, la base `data/intranet.sqlite` se crée au premier accès.
+- PHP 8.1 ou plus. **Base de données : MySQL / MariaDB en production**, SQLite en local si aucune base MySQL n'est configurée.
+- Les tables sont créées automatiquement au premier accès (table `schema_version` pour suivre les évolutions).
+
+### Brancher la base MySQL Hostinger
+
+Le mot de passe n'est **jamais** dans le dépôt. L'intranet lit les accès, dans cet ordre :
+1. les variables d'environnement `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` (si le serveur en définit) ;
+2. sinon le fichier **`intranet-config.php` placé hors du dossier public**, à côté de `public_html` :
+   `/home/u788005934/domains/jaozaka.com/intranet-config.php`.
+
+Hostinger ne propose pas de variables d'environnement pour un site PHP mutualisé : utiliser le fichier.
+Dans le Gestionnaire de fichiers de hPanel, remonter d'un niveau depuis `public_html`, créer `intranet-config.php`
+en copiant `intranet-config.example.php`, puis remplir `DB_PASS`. Placé hors de `public_html`, ce fichier n'est ni
+accessible depuis le web ni écrasé par les déploiements Git.
+
+Si la connexion échoue, la page de l'intranet affiche la cause ; essayer alors `DB_HOST` = `srv1424.hstgr.io`.
 - Le schéma est versionné (`migrate()` dans `inc/bootstrap.php`) : les évolutions futures s'appliquent automatiquement sans perdre les données.
 - ⚠️ **Juste après la mise en ligne**, ouvrir `https://jaozaka.com/intranet/` et créer le compte : tant qu'aucun compte n'existe, la page de création est ouverte à tous.
 - Sauvegarde : télécharger `public_html/intranet/data/intranet.sqlite` via le Gestionnaire de fichiers de hPanel.

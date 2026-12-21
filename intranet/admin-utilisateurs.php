@@ -45,9 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($principal) {
             db()->prepare('UPDATE rattachements SET principal = 0 WHERE user_id = ?')->execute([$id]);
         }
-        db()->prepare('INSERT INTO rattachements (user_id, entite_id, nature, principal, date_debut, date_fin) VALUES (?, ?, ?, ?, ?, ?)
-                       ON CONFLICT (user_id, entite_id) DO UPDATE SET nature = excluded.nature, principal = excluded.principal,
-                       date_debut = excluded.date_debut, date_fin = excluded.date_fin')
+        db()->prepare(sql_upsert('rattachements', ['user_id', 'entite_id', 'nature', 'principal', 'date_debut', 'date_fin'], ['user_id', 'entite_id']))
             ->execute([$id, $entiteId, post_choice('nature', array_keys(NATURES), 'titulaire'), $principal,
                        post_date('date_debut'), post_date('date_fin')]);
         flash('Rattachement enregistré.');
@@ -304,7 +302,7 @@ if ($action === 'new' || $action === 'edit') {
 
 // ---------- Liste ----------
 
-$users = db()->query('SELECT * FROM users ORDER BY actif DESC, nom COLLATE NOCASE, prenom COLLATE NOCASE')->fetchAll();
+$users = db()->query('SELECT * FROM users ORDER BY actif DESC, nom' . sql_nocase() . ', prenom' . sql_nocase())->fetchAll();
 $principaux = [];
 foreach (db()->query('SELECT user_id, entite_id FROM rattachements WHERE principal = 1')->fetchAll() as $r) {
     $principaux[(int)$r['user_id']] = (int)$r['entite_id'];
