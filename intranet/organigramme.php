@@ -14,7 +14,7 @@ $children = entites_children();
 $membres = [];
 $rows = db()->query("SELECT r.entite_id, r.nature, r.date_fin, u.id, u.prenom, u.nom, u.fonction
                      FROM rattachements r JOIN users u ON u.id = r.user_id
-                     WHERE u.actif = 1 ORDER BY u.nom COLLATE NOCASE, u.prenom COLLATE NOCASE")->fetchAll();
+                     WHERE u.actif = 1 ORDER BY u.nom" . sql_nocase() . ", u.prenom" . sql_nocase())->fetchAll();
 foreach ($rows as $m) { $membres[(int)$m['entite_id']][] = $m; }
 
 /** Effectif total (personnes distinctes) d'une entité et de ses descendantes. */

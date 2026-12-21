@@ -1,2 +1,5 @@
 .DS_Store
 Thumbs.db
+# Accès à la base : jamais dans Git
+intranet-config.php
+.env

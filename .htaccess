@@ -18,3 +18,8 @@ RedirectMatch 404 /\.git
   ExpiresByType image/jpeg "access plus 30 days"
   ExpiresByType image/svg+xml "access plus 30 days"
 </IfModule>
+
+# Modèle de configuration : non servi par le web
+<Files "intranet-config.example.php">
+  Require all denied
+</Files>

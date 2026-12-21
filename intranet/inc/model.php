@@ -15,7 +15,7 @@ function entites(): array {
         FROM entites e
         LEFT JOIN users r ON r.id = e.responsable_id
         LEFT JOIN users a ON a.id = e.adjoint_id
-        ORDER BY e.is_root DESC, e.type, e.nom COLLATE NOCASE
+        ORDER BY e.is_root DESC, e.type, e.nom" . sql_nocase() . "
     ")->fetchAll();
     $all = array_column($rows, null, 'id');
     return $all;
@@ -105,7 +105,7 @@ function users_list(?array $roles = null): array {
         $sql .= ' AND role IN (' . implode(',', array_fill(0, count($roles), '?')) . ')';
         $params = $roles;
     }
-    $st = db()->prepare($sql . ' ORDER BY nom COLLATE NOCASE, prenom COLLATE NOCASE');
+    $st = db()->prepare($sql . ' ORDER BY nom' . sql_nocase() . ', prenom' . sql_nocase());
     $st->execute($params);
     $out = [];
     foreach ($st->fetchAll() as $u) { $out[(int)$u['id']] = full_name($u); }

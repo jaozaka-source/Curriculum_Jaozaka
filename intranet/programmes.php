@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($existing) {
         db()->prepare("UPDATE programmes SET nom = ?, description = ?, statut = ?, date_debut = ?, date_fin = ?,
-                       chef_projet_id = ?, updated_at = datetime('now') WHERE id = ?")
+                       chef_projet_id = ?, updated_at = " . sql_now() . " WHERE id = ?")
             ->execute([...$data, $id]);
         flash('Programme mis à jour.');
     } else {

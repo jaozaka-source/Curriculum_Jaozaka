@@ -1,14 +1,55 @@
 <?php
 /**
  * Intranet chef de projet — initialisation commune
- * Session, base SQLite (schéma + données initiales), authentification, droits,
- * protections CSRF, lecture des formulaires et formatage.
+ * Session, base de données (MySQL/MariaDB en production, SQLite en local),
+ * schéma + données initiales, authentification, droits, protections CSRF,
+ * lecture des formulaires et formatage.
+ *
+ * Base MySQL : les accès sont lus dans les variables d'environnement
+ * DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS ou, à défaut, dans le fichier
+ * intranet-config.php placé HORS du dossier public (à côté de public_html).
+ * Le mot de passe n'est jamais dans le dépôt Git.
+ * Sans configuration MySQL, l'intranet utilise SQLite (data/intranet.sqlite).
  */
 
 declare(strict_types=1);
 
 const DB_PATH = __DIR__ . '/../data/intranet.sqlite';
 const ERROR_LOG = __DIR__ . '/../data/error.log';
+
+/**
+ * Accès à la base : variables d'environnement, sinon fichier intranet-config.php
+ * hors du dossier public. Retourne [] si aucune base MySQL n'est configurée.
+ */
+function db_config(): array {
+    static $cfg = null;
+    if ($cfg !== null) { return $cfg; }
+    $keys = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS'];
+    $file = [];
+    $candidates = [dirname(__DIR__, 3) . '/intranet-config.php'];
+    if (!empty($_SERVER['DOCUMENT_ROOT'])) {
+        $candidates[] = dirname(rtrim((string)$_SERVER['DOCUMENT_ROOT'], '/')) . '/intranet-config.php';
+    }
+    foreach (array_unique($candidates) as $path) {
+        if (is_file($path) && is_readable($path)) {
+            $loaded = require $path;
+            if (is_array($loaded)) { $file = $loaded; }
+            break;
+        }
+    }
+    $cfg = [];
+    foreach ($keys as $k) {
+        $v = getenv($k);
+        if ($v === false || $v === '') { $v = $_SERVER[$k] ?? $_SERVER['REDIRECT_' . $k] ?? $_ENV[$k] ?? $file[$k] ?? ''; }
+        $cfg[$k] = (string)$v;
+    }
+    if ($cfg['DB_NAME'] === '' || $cfg['DB_USER'] === '') { $cfg = []; }
+    return $cfg;
+}
+
+function db_driver(): string {
+    return db_config() ? 'mysql' : 'sqlite';
+}
 
 /** Page d'erreur lisible (au lieu d'une erreur 500 muette). */
 function fatal_page(string $title, array $lines): void {
@@ -30,7 +71,8 @@ function fatal_page(string $title, array $lines): void {
     if (PHP_VERSION_ID < 80000) {
         $problems[] = 'PHP ' . PHP_VERSION . ' détecté : PHP 8.0 minimum est requis (hPanel › Avancé › Configuration PHP).';
     }
-    foreach (['pdo_sqlite' => 'PDO SQLite', 'mbstring' => 'mbstring'] as $ext => $label) {
+    $driverExt = db_driver() === 'mysql' ? ['pdo_mysql' => 'PDO MySQL'] : ['pdo_sqlite' => 'PDO SQLite'];
+    foreach ($driverExt + ['mbstring' => 'mbstring'] as $ext => $label) {
         if (!extension_loaded($ext)) {
             $problems[] = "Extension PHP « $label » manquante (hPanel › Avancé › Configuration PHP › Extensions PHP).";
         }
@@ -93,14 +135,69 @@ function db(): PDO {
     static $pdo = null;
     if ($pdo) { return $pdo; }
 
-    $pdo = new PDO('sqlite:' . DB_PATH, null, null, [
+    $options = [
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
+    ];
+    $cfg = db_config();
+    if ($cfg) {
+        $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
+            $cfg['DB_HOST'] !== '' ? $cfg['DB_HOST'] : 'localhost',
+            $cfg['DB_PORT'] !== '' ? (int)$cfg['DB_PORT'] : 3306,
+            $cfg['DB_NAME']);
+        // Requêtes préparées natives : les nombres reviennent typés (int / float), comme avec SQLite.
+        $options[PDO::ATTR_EMULATE_PREPARES] = false;
+        $options[PDO::ATTR_STRINGIFY_FETCHES] = false;
+        try {
+            $pdo = new PDO($dsn, $cfg['DB_USER'], $cfg['DB_PASS'], $options);
+        } catch (PDOException $ex) {
+            $pdo = null;
+            fatal_page('Connexion à la base MySQL impossible', [
+                'Vérifiez DB_HOST, DB_NAME, DB_USER et DB_PASS (variables d\'environnement ou fichier intranet-config.php).',
+                'Chez Hostinger, l\'hôte est en général « localhost » ; sinon essayez le nom affiché dans hPanel (srv….hstgr.io).',
+                'Détail : ' . $ex->getMessage(),
+            ]);
+        }
+        $pdo->exec("SET time_zone = '+00:00', SESSION sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
+        migrate_mysql($pdo);
+        return $pdo;
+    }
+    $pdo = new PDO('sqlite:' . DB_PATH, null, null, $options);
     $pdo->exec('PRAGMA foreign_keys = ON');
     $pdo->exec('PRAGMA journal_mode = WAL');
     migrate($pdo);
     return $pdo;
+}
+
+// ---------- SQL compatible SQLite / MySQL ----------
+
+/** Date et heure courantes (UTC), comme datetime('now') de SQLite. */
+function sql_now(): string {
+    return db_driver() === 'mysql' ? 'UTC_TIMESTAMP()' : "datetime('now')";
+}
+
+/** Tri insensible à la casse (déjà le cas par défaut en MySQL avec utf8mb4_unicode_ci). */
+function sql_nocase(): string {
+    return db_driver() === 'mysql' ? '' : ' COLLATE NOCASE';
+}
+
+/** Concaténation de colonnes séparées par une espace, pour la recherche plein texte simple. */
+function sql_concat(string ...$parts): string {
+    if (db_driver() === 'mysql') {
+        return "CONCAT_WS(' ', " . implode(', ', $parts) . ')';
+    }
+    return '(' . implode(" || ' ' || ", $parts) . ')';
+}
+
+/** INSERT … qui met à jour la ligne si la clé unique existe déjà. */
+function sql_upsert(string $table, array $cols, array $keys): string {
+    $update = array_values(array_diff($cols, $keys));
+    $sql = "INSERT INTO $table (" . implode(', ', $cols) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')';
+    if (db_driver() === 'mysql') {
+        return $sql . ' ON DUPLICATE KEY UPDATE ' . implode(', ', array_map(fn($c) => "$c = VALUES($c)", $update));
+    }
+    return $sql . ' ON CONFLICT (' . implode(', ', $keys) . ') DO UPDATE SET '
+         . implode(', ', array_map(fn($c) => "$c = excluded.$c", $update));
 }
 
 /**
@@ -289,6 +386,175 @@ function migrate(PDO $pdo): void {
         $apply($pdo);
         $pdo->exec('PRAGMA user_version = ' . (int)$v);
         $pdo->commit();
+    }
+}
+
+/**
+ * Schéma MySQL / MariaDB, versionné dans la table schema_version.
+ * Pour faire évoluer la base, ajouter une entrée à la fin (et la même dans migrate() pour SQLite).
+ * Les ordres CREATE TABLE valident implicitement : pas de transaction autour du schéma.
+ */
+function migrate_mysql(PDO $pdo): void {
+    $migrations = [
+        1 => function (PDO $pdo): void {
+            $T = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+            $txt = "TEXT NOT NULL DEFAULT ('')";
+            $pdo->exec("
+                CREATE TABLE users (
+                    id            INT AUTO_INCREMENT PRIMARY KEY,
+                    prenom        VARCHAR(190) NOT NULL,
+                    nom           VARCHAR(190) NOT NULL,
+                    email         VARCHAR(190) NULL UNIQUE,
+                    telephone     VARCHAR(60)  NOT NULL DEFAULT '',
+                    fonction      VARCHAR(190) NOT NULL DEFAULT '',
+                    type          VARCHAR(20)  NOT NULL DEFAULT 'interne',
+                    societe       VARCHAR(190) NOT NULL DEFAULT '',
+                    tjm           DOUBLE NULL,
+                    competences   $txt,
+                    role          VARCHAR(30)  NOT NULL DEFAULT 'contributeur',
+                    acces         TINYINT NOT NULL DEFAULT 0,
+                    actif         TINYINT NOT NULL DEFAULT 1,
+                    password_hash VARCHAR(255) NULL,
+                    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) $T;
+
+                CREATE TABLE entites (
+                    id             INT AUTO_INCREMENT PRIMARY KEY,
+                    type           VARCHAR(20) NOT NULL CHECK (type IN ('departement', 'service')),
+                    parent_id      INT NULL,
+                    nom            VARCHAR(190) NOT NULL,
+                    code           VARCHAR(60)  NOT NULL DEFAULT '',
+                    description    $txt,
+                    responsable_id INT NULL,
+                    adjoint_id     INT NULL,
+                    is_root        TINYINT NOT NULL DEFAULT 0,
+                    KEY idx_entites_parent (parent_id),
+                    FOREIGN KEY (parent_id) REFERENCES entites(id) ON DELETE RESTRICT,
+                    FOREIGN KEY (responsable_id) REFERENCES users(id) ON DELETE SET NULL,
+                    FOREIGN KEY (adjoint_id) REFERENCES users(id) ON DELETE SET NULL
+                ) $T;
+
+                CREATE TABLE rattachements (
+                    id         INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id    INT NOT NULL,
+                    entite_id  INT NOT NULL,
+                    nature     VARCHAR(20) NOT NULL DEFAULT 'titulaire',
+                    principal  TINYINT NOT NULL DEFAULT 0,
+                    date_debut DATE NULL,
+                    date_fin   DATE NULL,
+                    UNIQUE KEY uq_ratt (user_id, entite_id),
+                    KEY idx_ratt_entite (entite_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (entite_id) REFERENCES entites(id) ON DELETE CASCADE
+                ) $T;
+
+                CREATE TABLE profils (
+                    id        INT AUTO_INCREMENT PRIMARY KEY,
+                    categorie VARCHAR(190) NOT NULL,
+                    nom       VARCHAR(190) NOT NULL,
+                    actif     TINYINT NOT NULL DEFAULT 1
+                ) $T;
+
+                CREATE TABLE categories (
+                    id    INT AUTO_INCREMENT PRIMARY KEY,
+                    type  VARCHAR(20) NOT NULL CHECK (type IN ('materiel', 'service')),
+                    nom   VARCHAR(190) NOT NULL,
+                    actif TINYINT NOT NULL DEFAULT 1
+                ) $T;
+
+                CREATE TABLE ressources (
+                    id                  INT AUTO_INCREMENT PRIMARY KEY,
+                    type                VARCHAR(20) NOT NULL CHECK (type IN ('materiel', 'service')),
+                    categorie_id        INT NULL,
+                    nom                 VARCHAR(190) NOT NULL,
+                    fournisseur         VARCHAR(190) NOT NULL DEFAULT '',
+                    reference           VARCHAR(190) NOT NULL DEFAULT '',
+                    entite_id           INT NULL,
+                    cout                DOUBLE NOT NULL DEFAULT 0,
+                    periodicite         VARCHAR(20) NOT NULL DEFAULT 'unique',
+                    numero_serie        VARCHAR(190) NOT NULL DEFAULT '',
+                    quantite            INT NOT NULL DEFAULT 1,
+                    localisation        VARCHAR(190) NOT NULL DEFAULT '',
+                    etat                VARCHAR(40) NOT NULL DEFAULT 'Disponible',
+                    date_debut          DATE NULL,
+                    date_fin            DATE NULL,
+                    date_renouvellement DATE NULL,
+                    commentaire         $txt,
+                    actif               TINYINT NOT NULL DEFAULT 1,
+                    FOREIGN KEY (categorie_id) REFERENCES categories(id) ON DELETE SET NULL,
+                    FOREIGN KEY (entite_id) REFERENCES entites(id) ON DELETE SET NULL
+                ) $T;
+
+                CREATE TABLE programmes (
+                    id             INT AUTO_INCREMENT PRIMARY KEY,
+                    chef_projet_id INT NULL,
+                    nom            VARCHAR(190) NOT NULL,
+                    description    $txt,
+                    statut         VARCHAR(30) NOT NULL DEFAULT 'À cadrer',
+                    date_debut     DATE NULL,
+                    date_fin       DATE NULL,
+                    created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    KEY idx_programmes_chef (chef_projet_id),
+                    FOREIGN KEY (chef_projet_id) REFERENCES users(id) ON DELETE SET NULL
+                ) $T;
+
+                CREATE TABLE projets (
+                    id             INT AUTO_INCREMENT PRIMARY KEY,
+                    chef_projet_id INT NULL,
+                    programme_id   INT NULL,
+                    nom            VARCHAR(190) NOT NULL,
+                    description    $txt,
+                    statut         VARCHAR(30) NOT NULL DEFAULT 'À cadrer',
+                    avancement     INT NOT NULL DEFAULT 0 CHECK (avancement BETWEEN 0 AND 100),
+                    date_debut     DATE NULL,
+                    date_fin       DATE NULL,
+                    created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    KEY idx_projets_chef (chef_projet_id),
+                    KEY idx_projets_programme (programme_id),
+                    FOREIGN KEY (chef_projet_id) REFERENCES users(id) ON DELETE SET NULL,
+                    FOREIGN KEY (programme_id) REFERENCES programmes(id) ON DELETE SET NULL
+                ) $T;
+
+                CREATE TABLE affectations (
+                    id           INT AUTO_INCREMENT PRIMARY KEY,
+                    projet_id    INT NOT NULL,
+                    kind         VARCHAR(20) NOT NULL CHECK (kind IN ('personne', 'entite', 'ressource')),
+                    user_id      INT NULL,
+                    entite_id    INT NULL,
+                    ressource_id INT NULL,
+                    profil_id    INT NULL,
+                    charge_jh    DOUBLE NOT NULL DEFAULT 0,
+                    quantite     INT NOT NULL DEFAULT 1,
+                    date_debut   DATE NULL,
+                    date_fin     DATE NULL,
+                    commentaire  $txt,
+                    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    KEY idx_aff_projet (projet_id),
+                    KEY idx_aff_user (user_id),
+                    FOREIGN KEY (projet_id) REFERENCES projets(id) ON DELETE CASCADE,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (entite_id) REFERENCES entites(id) ON DELETE CASCADE,
+                    FOREIGN KEY (ressource_id) REFERENCES ressources(id) ON DELETE CASCADE,
+                    FOREIGN KEY (profil_id) REFERENCES profils(id) ON DELETE SET NULL
+                ) $T;
+
+                CREATE TABLE parametres (
+                    cle    VARCHAR(64) PRIMARY KEY,
+                    valeur VARCHAR(255) NOT NULL
+                ) $T;
+            ");
+            seed($pdo);
+        },
+    ];
+
+    $pdo->exec('CREATE TABLE IF NOT EXISTS schema_version (version INT NOT NULL) ENGINE=InnoDB');
+    $version = (int)$pdo->query('SELECT COALESCE(MAX(version), 0) FROM schema_version')->fetchColumn();
+    foreach ($migrations as $v => $apply) {
+        if ($v <= $version) { continue; }
+        $apply($pdo);
+        $pdo->prepare('INSERT INTO schema_version (version) VALUES (?)')->execute([$v]);
     }
 }
 

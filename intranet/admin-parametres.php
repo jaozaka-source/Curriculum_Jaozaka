@@ -10,7 +10,7 @@ $user = require_admin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
-    $st = db()->prepare('INSERT INTO parametres (cle, valeur) VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur');
+    $st = db()->prepare(sql_upsert('parametres', ['cle', 'valeur'], ['cle']));
     foreach (['tjm_interne', 'tjm_externe'] as $cle) {
         $st->execute([$cle, (string)(post_decimal($cle, 2) ?? 0)]);
     }
