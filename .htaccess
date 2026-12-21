@@ -20,6 +20,6 @@ RedirectMatch 404 /\.git
 </IfModule>
 
 # Modèle de configuration : non servi par le web
-<Files "intranet-config.example.php">
+<FilesMatch "^intranet-config(\.example)?\.php$">
   Require all denied
-</Files>
+</FilesMatch>

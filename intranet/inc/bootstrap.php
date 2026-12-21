@@ -26,25 +26,38 @@ function db_config(): array {
     if ($cfg !== null) { return $cfg; }
     $keys = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS'];
     $file = [];
+    $info = ['chemins' => [], 'fichier' => null, 'fichier_invalide' => false, 'env' => false];
+    // 1) à côté de public_html (recommandé), 2) idem via DOCUMENT_ROOT, 3) en dernier recours dans public_html
     $candidates = [dirname(__DIR__, 3) . '/intranet-config.php'];
     if (!empty($_SERVER['DOCUMENT_ROOT'])) {
         $candidates[] = dirname(rtrim((string)$_SERVER['DOCUMENT_ROOT'], '/')) . '/intranet-config.php';
     }
+    $candidates[] = dirname(__DIR__, 2) . '/intranet-config.php';
     foreach (array_unique($candidates) as $path) {
-        if (is_file($path) && is_readable($path)) {
+        $found = is_file($path) && is_readable($path);
+        $info['chemins'][$path] = $found;
+        if ($found && $info['fichier'] === null) {
+            $info['fichier'] = $path;
             $loaded = require $path;
-            if (is_array($loaded)) { $file = $loaded; }
-            break;
+            if (is_array($loaded)) { $file = $loaded; } else { $info['fichier_invalide'] = true; }
         }
     }
     $cfg = [];
     foreach ($keys as $k) {
         $v = getenv($k);
-        if ($v === false || $v === '') { $v = $_SERVER[$k] ?? $_SERVER['REDIRECT_' . $k] ?? $_ENV[$k] ?? $file[$k] ?? ''; }
+        if ($v === false || $v === '') { $v = $_SERVER[$k] ?? $_SERVER['REDIRECT_' . $k] ?? $_ENV[$k] ?? ''; }
+        if ($v !== '' && $v !== false) { $info['env'] = true; } else { $v = $file[$k] ?? ''; }
         $cfg[$k] = (string)$v;
     }
     if ($cfg['DB_NAME'] === '' || $cfg['DB_USER'] === '') { $cfg = []; }
+    $GLOBALS['__db_config_info'] = $info;
     return $cfg;
+}
+
+/** Pour le diagnostic (page Paramètres) : où la configuration a été cherchée et trouvée. */
+function db_config_info(): array {
+    db_config();
+    return $GLOBALS['__db_config_info'] ?? [];
 }
 
 function db_driver(): string {
