@@ -101,3 +101,19 @@ Si la connexion échoue, la page de l'intranet affiche la cause ; essayer alors 
 - Logos JRConsulting et monentrepriselocale.fr : remplacer `assets/img/clients/jrconsulting.png` et `assets/img/clients/monentrepriselocale.png` (mêmes noms).
 - CV : remplacer `assets/cv/CV_Jaozaka_Razafimahazo.pdf` (garder le même nom).
 - Si le domaine n'est pas `jaozaka.com` : adapter `sitemap.xml`, `robots.txt`, les balises `canonical` / `og:` des pages et `FROM_EMAIL`.
+
+## Statistiques de visite (`/intranet/statistiques.php`)
+
+Mesure d'audience **anonyme et sans cookie**, intégrée à l'intranet (menu *Administration › Statistiques page*, réservée aux administrateurs) :
+visites, pages vues, CV téléchargés, messages envoyés, clics LinkedIn, provenance (moteurs de recherche, réseaux sociaux, sites d'origine), appareils, dernières visites.
+
+- Collecte : `assets/js/main.js` envoie un signal à `intranet/collect.php` à chaque page (respecte « Do Not Track »).
+- Pas d'adresse IP stockée : identifiant de visiteur haché avec un sel renouvelé chaque jour ; conservation 13 mois ;
+  robots, pages de l'intranet et visites de l'administrateur connecté exclus. Configuration compatible avec l'exemption de consentement de la CNIL : pas de bandeau cookies nécessaire.
+
+## Référencement
+
+- Titres et descriptions ciblés « chef de projet / directeur de projet informatique », infrastructure, cybersécurité, Paris.
+- Données structurées schema.org (`Person`, `WebSite`, `ProfilePage`) sur l'accueil : nom, métiers, compétences, lien LinkedIn.
+- `sitemap.xml` (dates de mise à jour), `robots.txt` (intranet exclu), redirections vers `https://jaozaka.com/` (sans www, sans `index.html`).
+- Google Search Console : propriété de domaine `jaozaka.com` validée par un enregistrement DNS TXT chez Hostinger (ne pas le supprimer), sitemap envoyé.

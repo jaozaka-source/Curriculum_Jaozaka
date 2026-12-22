@@ -27,11 +27,6 @@ function page_header(string $title, string $active = '', ?array $user = null): v
             'organigramme' => ['Organigramme', 'organigramme.php'],
         ],
     ];
-    if ($user && sees_all($user)) {
-        $sections['Site web'] = [
-            'statistiques' => ['Statistiques', 'statistiques.php'],
-        ];
-    }
     if ($user && is_admin($user)) {
         $sections['Administration'] = [
             'admin-utilisateurs' => ['Utilisateurs', 'admin-utilisateurs.php'],
@@ -39,6 +34,7 @@ function page_header(string $title, string $active = '', ?array $user = null): v
             'admin-profils'      => ['Profils projet', 'admin-profils.php'],
             'admin-categories'   => ['Catégories', 'admin-categories.php'],
             'admin-parametres'   => ['Paramètres', 'admin-parametres.php'],
+            'statistiques'       => ['Statistiques page', 'statistiques.php'],
         ];
     }
     $msg = flash();
