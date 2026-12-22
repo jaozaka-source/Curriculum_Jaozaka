@@ -1,6 +1,23 @@
 (function () {
   'use strict';
 
+  // Mesure d'audience anonyme, sans cookie (statistiques consultables dans l'intranet)
+  var track = function (type) {
+    try {
+      if (!/^https?:$/.test(location.protocol) || navigator.doNotTrack === '1') { return; }
+      var data = JSON.stringify({ t: type, p: location.pathname, r: document.referrer });
+      if (navigator.sendBeacon) { navigator.sendBeacon('/intranet/collect.php', new Blob([data], { type: 'text/plain' })); }
+      else { fetch('/intranet/collect.php', { method: 'POST', body: data, keepalive: true }); }
+    } catch (e) { /* la mesure ne doit jamais gêner la navigation */ }
+  };
+  track('page');
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a') : null;
+    if (!a) { return; }
+    if (a.hasAttribute('download') || /\.pdf$/i.test(a.getAttribute('href') || '')) { track('cv'); }
+    else if (/linkedin\.com/i.test(a.href)) { track('linkedin'); }
+  });
+
   // Année du pied de page
   document.querySelectorAll('[data-year]').forEach(function (el) { el.textContent = new Date().getFullYear(); });
 
@@ -100,7 +117,7 @@
       fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'Accept': 'application/json' } })
         .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
         .then(function (res) {
-          if (res.ok) { form.reset(); show('ok', 'Merci, votre message a bien été envoyé. Je vous réponds sous 48 h.'); }
+          if (res.ok) { track('contact'); form.reset(); show('ok', 'Merci, votre message a bien été envoyé. Je vous réponds sous 48 h.'); }
           else show('err', res.error || "L'envoi a échoué. Écrivez-moi directement à jaozaka@gmail.com.");
         })
         .catch(function () { show('err', "L'envoi a échoué. Écrivez-moi directement à jaozaka@gmail.com."); })
