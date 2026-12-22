@@ -12,6 +12,7 @@ function page_header(string $title, string $active = '', ?array $user = null): v
         'humaines'     => '<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM1 20c0-3.3 3.6-6 8-6s8 2.7 8 6v1H1zm17.5 1v-1c0-1.9-.8-3.6-2.1-4.8 3.4.3 6.6 2 6.6 4.8v1z"/>',
         'materiels'    => '<path d="M3 4h18v6H3zm0 10h18v6H3zm3-7.5h2v1H6zm0 10h2v1H6z"/>',
         'organigramme' => '<path d="M9 2h6v5h-2v3h7v5h2v6h-6v-6h2v-3h-5v3h2v6H9v-6h2v-3H6v3h2v6H2v-6h2v-5h7V7H9z"/>',
+        'statistiques' => '<path d="M3 21V3h2v16h16v2zm4-4v-6h3v6zm5 0V7h3v10zm5 0v-4h3v4z"/>',
         'admin'        => '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1L11 21h4l.4-2.7a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/>',
     ];
     $sections = [
@@ -26,6 +27,11 @@ function page_header(string $title, string $active = '', ?array $user = null): v
             'organigramme' => ['Organigramme', 'organigramme.php'],
         ],
     ];
+    if ($user && sees_all($user)) {
+        $sections['Site web'] = [
+            'statistiques' => ['Statistiques', 'statistiques.php'],
+        ];
+    }
     if ($user && is_admin($user)) {
         $sections['Administration'] = [
             'admin-utilisateurs' => ['Utilisateurs', 'admin-utilisateurs.php'],

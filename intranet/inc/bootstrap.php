@@ -130,6 +130,7 @@ const PERIODICITES   = ['unique' => 'Coût unique', 'mensuel' => 'Mensuel', 'ann
 
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
+header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: same-origin');
 
 session_name('intranet_sid');
@@ -140,7 +141,10 @@ session_set_cookie_params([
     'httponly' => true,
     'samesite' => 'Lax',
 ]);
-session_start();
+// Le point de collecte des statistiques (collect.php) n'ouvre pas de session : aucun cookie pour les visiteurs du site.
+if (!defined('INTRANET_NO_SESSION')) {
+    session_start();
+}
 
 // ---------- Base de données ----------
 
@@ -390,6 +394,23 @@ function migrate(PDO $pdo): void {
                 ");
             }
         },
+        2 => function (PDO $pdo): void {
+            // Mesure d'audience du site public (anonyme, sans cookie)
+            $pdo->exec("
+                CREATE TABLE visites (
+                    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts       TEXT NOT NULL,
+                    jour     TEXT NOT NULL,
+                    type     TEXT NOT NULL DEFAULT 'page',
+                    page     TEXT NOT NULL DEFAULT '',
+                    source   TEXT NOT NULL DEFAULT '',
+                    referent TEXT NOT NULL DEFAULT '',
+                    visiteur TEXT NOT NULL DEFAULT '',
+                    appareil TEXT NOT NULL DEFAULT ''
+                );
+                CREATE INDEX idx_visites_jour ON visites(jour);
+            ");
+        },
     ];
 
     $version = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
@@ -559,6 +580,23 @@ function migrate_mysql(PDO $pdo): void {
                 ) $T;
             ");
             seed($pdo);
+        },
+        2 => function (PDO $pdo): void {
+            // Mesure d'audience du site public (anonyme, sans cookie)
+            $pdo->exec("
+                CREATE TABLE visites (
+                    id       INT AUTO_INCREMENT PRIMARY KEY,
+                    ts       DATETIME NOT NULL,
+                    jour     DATE NOT NULL,
+                    type     VARCHAR(20)  NOT NULL DEFAULT 'page',
+                    page     VARCHAR(190) NOT NULL DEFAULT '',
+                    source   VARCHAR(40)  NOT NULL DEFAULT '',
+                    referent VARCHAR(190) NOT NULL DEFAULT '',
+                    visiteur CHAR(16)     NOT NULL DEFAULT '',
+                    appareil VARCHAR(20)  NOT NULL DEFAULT '',
+                    KEY idx_visites_jour (jour)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
         },
     ];
 
