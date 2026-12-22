@@ -8,11 +8,7 @@ declare(strict_types=1);
 require __DIR__ . '/inc/bootstrap.php';
 require __DIR__ . '/inc/layout.php';
 
-$user = require_login();
-if (!sees_all($user)) {
-    http_response_code(403);
-    exit('Accès réservé à la direction et aux administrateurs.');
-}
+$user = require_admin();
 
 $periodes = [7 => '7 derniers jours', 30 => '30 derniers jours', 90 => '3 derniers mois', 365 => '12 derniers mois'];
 $jours = (int)($_GET['d'] ?? 30);
@@ -77,7 +73,7 @@ $liste = function (array $rows, callable $label, int $total): string {
     return $html . '</ul>';
 };
 
-page_header('Statistiques du site', 'statistiques', $user);
+page_header('Statistiques page', 'statistiques', $user);
 ?>
       <style>
         .stat-chart { display: flex; align-items: flex-end; gap: 2px; height: 160px; padding-top: 8px; }
