@@ -79,6 +79,13 @@ page_header('Organigramme', 'organigramme', $user);
         </span>
       </div>
 
+      <div class="card org-search">
+        <label for="org-q" class="sr-only">Rechercher une personne</label>
+        <input id="org-q" type="search" placeholder="Rechercher une personne par nom ou prénom…" autocomplete="off">
+        <span class="org-search-count muted" aria-live="polite"></span>
+        <ul class="org-results" hidden></ul>
+      </div>
+
       <div class="card org-wrap">
         <ul class="org-tree">
           <?php render_node(entite_root_id(), $all, $children, $membres, 0); ?>
@@ -86,6 +93,81 @@ page_header('Organigramme', 'organigramme', $user);
       </div>
 
       <script>
+        (function () {
+          var tree = document.querySelector('.org-tree');
+          var nodes = Array.prototype.slice.call(tree.querySelectorAll('.org-node'));
+          var initial = nodes.map(function (d) { return d.open; });
+          var input = document.getElementById('org-q');
+          var count = document.querySelector('.org-search-count');
+          var results = document.querySelector('.org-results');
+          var norm = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); };
+          var people = Array.prototype.slice.call(tree.querySelectorAll('a[href^="personne.php"]'));
+
+          // Ouvre toutes les entités qui mènent à ce lien (pas l'entité elle-même si la personne en est responsable)
+          var reveal = function (a) {
+            var d = a.closest('summary') ? a.closest('details').parentElement.closest('details') : a.closest('details');
+            while (d) { d.open = true; d = d.parentElement.closest('details'); }
+          };
+          var focusOn = function (a) {
+            reveal(a);
+            a.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+            a.classList.remove('org-pulse'); void a.offsetWidth; a.classList.add('org-pulse');
+          };
+          var entityPath = function (a) {
+            var names = [], d = a.closest('summary') ? a.closest('details') : a.closest('details');
+            while (d) { var t = d.querySelector(':scope > summary strong'); if (t) { names.unshift(t.textContent); } d = d.parentElement.closest('details'); }
+            return names.slice(1).join(' › ') || names.join('');
+          };
+
+          var run = function () {
+            var q = norm(input.value);
+            people.forEach(function (a) { a.classList.remove('org-hit'); });
+            results.innerHTML = '';
+            if (q.length < 2) {
+              nodes.forEach(function (d, i) { d.open = initial[i]; });
+              results.hidden = true; count.textContent = '';
+              return;
+            }
+            var words = q.split(' ');
+            var hits = people.filter(function (a) {
+              var name = norm(a.textContent);
+              return words.every(function (w) { return name.indexOf(w) !== -1; });
+            });
+            if (!hits.length) {
+              nodes.forEach(function (d, i) { d.open = initial[i]; });
+              count.textContent = 'Aucune personne trouvée'; results.hidden = true;
+              return;
+            }
+            nodes.forEach(function (d) { d.open = false; });
+            var seen = {};
+            hits.forEach(function (a) {
+              a.classList.add('org-hit');
+              reveal(a);
+              var id = a.getAttribute('href');
+              if (seen[id]) { return; }
+              seen[id] = true;
+              var li = document.createElement('li');
+              var b = document.createElement('button');
+              b.type = 'button';
+              var strong = document.createElement('strong'); strong.textContent = a.textContent;
+              var sub = document.createElement('span'); sub.className = 'muted'; sub.textContent = entityPath(a);
+              b.appendChild(strong); b.appendChild(sub);
+              b.addEventListener('click', function () { focusOn(a); });
+              li.appendChild(b); results.appendChild(li);
+            });
+            var n = Object.keys(seen).length;
+            count.textContent = n === 0 ? 'Aucune personne trouvée' : n + (n > 1 ? ' personnes trouvées' : ' personne trouvée');
+            results.hidden = n === 0;
+            if (hits[0]) { focusOn(hits[0]); }
+          };
+          var timer;
+          input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 150); });
+          input.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { input.value = ''; run(); }
+            if (e.key === 'Enter') { e.preventDefault(); var first = results.querySelector('button'); if (first) { first.click(); } }
+          });
+        })();
+
         document.querySelectorAll('[data-org]').forEach(function (b) {
           b.addEventListener('click', function () {
             var open = b.getAttribute('data-org') === 'open';
