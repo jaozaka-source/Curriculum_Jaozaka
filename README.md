@@ -117,3 +117,15 @@ visites, pages vues, CV téléchargés, messages envoyés, clics LinkedIn, prove
 - Données structurées schema.org (`Person`, `WebSite`, `ProfilePage`) sur l'accueil : nom, métiers, compétences, lien LinkedIn.
 - `sitemap.xml` (dates de mise à jour), `robots.txt` (intranet exclu), redirections vers `https://jaozaka.com/` (sans www, sans `index.html`).
 - Google Search Console : propriété de domaine `jaozaka.com` validée par un enregistrement DNS TXT chez Hostinger (ne pas le supprimer), sitemap envoyé.
+
+## Import de l'organigramme depuis Excel (`/intranet/admin-import-organigramme.php`)
+
+Menu *Administration › Import organigramme* (administrateurs). On importe le fichier Excel de l'organigramme ;
+un aperçu (personnes ajoutées, mises à jour, désactivées, entités, profils projet, points à vérifier, arbre) s'affiche avant application.
+
+- Colonnes lues : Type de ligne, Nom, Fonction, Direction, Département, Service / pôle / équipe, Rattachement / précision, Type de lien.
+- Le responsable de chaque personne est lu dans « Rattachement / précision ». Chaque personne qui encadre devient responsable
+  de son entité (direction, département, pôle, service ou « Équipe Prénom NOM ») ; le sommet devient la racine.
+- Mise à jour : modifier le fichier (téléchargeable depuis la page) et l'importer de nouveau. Les personnes retirées sont
+  désactivées ; e-mails, rôles, accès et TJM saisis dans l'intranet sont conservés. Les profils projet manquants sont créés.
+- Code : `intranet/inc/orga_import.php`.

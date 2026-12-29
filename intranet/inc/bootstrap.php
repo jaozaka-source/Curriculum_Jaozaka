@@ -411,6 +411,11 @@ function migrate(PDO $pdo): void {
                 CREATE INDEX idx_visites_jour ON visites(jour);
             ");
         },
+        3 => function (PDO $pdo): void {
+            // Clé de rapprochement avec le fichier Excel de l'organigramme (import)
+            $pdo->exec("ALTER TABLE users ADD COLUMN import_cle TEXT NULL");
+            $pdo->exec("ALTER TABLE entites ADD COLUMN import_cle TEXT NULL");
+        },
     ];
 
     $version = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
@@ -597,6 +602,11 @@ function migrate_mysql(PDO $pdo): void {
                     KEY idx_visites_jour (jour)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             ");
+        },
+        3 => function (PDO $pdo): void {
+            // Clé de rapprochement avec le fichier Excel de l'organigramme (import)
+            $pdo->exec("ALTER TABLE users ADD COLUMN import_cle VARCHAR(190) NULL, ADD KEY idx_users_import (import_cle)");
+            $pdo->exec("ALTER TABLE entites ADD COLUMN import_cle VARCHAR(190) NULL, ADD KEY idx_entites_import (import_cle)");
         },
     ];
 
