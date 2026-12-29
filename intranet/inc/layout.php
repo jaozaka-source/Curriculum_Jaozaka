@@ -31,6 +31,7 @@ function page_header(string $title, string $active = '', ?array $user = null): v
         $sections['Administration'] = [
             'admin-utilisateurs' => ['Utilisateurs', 'admin-utilisateurs.php'],
             'admin-organisation' => ['Organisation', 'admin-organisation.php'],
+            'admin-import-organigramme' => ['Import organigramme', 'admin-import-organigramme.php'],
             'admin-profils'      => ['Profils projet', 'admin-profils.php'],
             'admin-categories'   => ['Catégories', 'admin-categories.php'],
             'admin-parametres'   => ['Paramètres', 'admin-parametres.php'],
